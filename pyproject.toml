@@ -1,0 +1,19 @@
+[project]
+name = "browser-tester"
+version = "0.1.0"
+description = "A minimalist self-hosted BrowserStack alternative"
+requires-python = ">=3.12"
+dependencies = [
+    "fastapi[standard]>=0.115.0",
+    "jinja2>=3.1.0",
+    "jinja2-fragments>=1.0.0",
+    "playwright>=1.57.0",
+    "tortoise-orm[asyncpg]>=0.25.0",
+    "asyncpg>=0.30.0",
+    "pydantic-settings>=2.0.0",
+    "python-multipart>=0.0.9",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"

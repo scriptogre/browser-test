@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Browser Tester - Cross-Browser Testing Made Simple{% endblock %}
+
+{% block body %}
+<div class="min-h-screen flex flex-col items-center justify-center px-6 py-12">
+    <!-- Main Content -->
+    <div class="w-full max-w-xl text-center">
+        <!-- Logo / Title -->
+        <h1 class="text-5xl font-bold tracking-tight mb-4">
+            Browser<span class="text-accent">Tester</span>
+        </h1>
+
+        <p class="text-neutral-400 text-lg mb-12 max-w-md mx-auto leading-relaxed">
+            Test your website across Chrome, Firefox, Safari and mobile devices. Get video recordings of each test.
+        </p>
+
+        <!-- URL Input Form -->
+        <form action="/test" method="POST" class="space-y-6">
+            <div class="relative">
+                <input
+                    type="text"
+                    name="url"
+                    placeholder="Enter your website URL"
+                    required
+                    autocomplete="url"
+                    class="w-full bg-neutral-900 border border-neutral-800 rounded-xl px-6 py-4 text-lg
+                           placeholder-neutral-500 outline-none transition-all duration-200
+                           focus:border-accent focus:ring-1 focus:ring-accent/30"
+                >
+            </div>
+
+            <button
+                type="submit"
+                class="w-full bg-accent hover:bg-accent-hover text-white font-semibold
+                       rounded-xl px-6 py-4 text-lg transition-all duration-200
+                       focus:outline-none focus:ring-2 focus:ring-accent/50 focus:ring-offset-2 focus:ring-offset-neutral-950"
+            >
+                Start Testing
+            </button>
+        </form>
+
+        <!-- Browser Icons -->
+        <div class="mt-16 flex items-center justify-center gap-8">
+            {% for browser in browsers %}
+            <div class="flex flex-col items-center gap-2 text-neutral-500">
+                <div class="w-10 h-10 rounded-lg bg-neutral-900 flex items-center justify-center">
+                    {% if browser.icon == "chrome" %}
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8z"/>
+                        <circle cx="12" cy="12" r="4"/>
+                    </svg>
+                    {% elif browser.icon == "firefox" %}
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
+                    </svg>
+                    {% elif browser.icon == "safari" %}
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm-5.5-2.5l7.51-3.49L17.5 6.5 9.99 9.99 6.5 17.5zm5.5-6.6c.61 0 1.1.49 1.1 1.1s-.49 1.1-1.1 1.1-1.1-.49-1.1-1.1.49-1.1 1.1-1.1z"/>
+                    </svg>
+                    {% elif browser.icon == "iphone" %}
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M15.5 1h-8C6.12 1 5 2.12 5 3.5v17C5 21.88 6.12 23 7.5 23h8c1.38 0 2.5-1.12 2.5-2.5v-17C18 2.12 16.88 1 15.5 1zm-4 21c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm4.5-4H7V4h9v14z"/>
+                    </svg>
+                    {% elif browser.icon == "android" %}
+                    <svg class="w-6 h-6" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24c-1.22-.58-2.59-.9-4.03-.9-1.44 0-2.81.32-4.03.9L6.55 5.67c-.18-.28-.54-.38-.83-.22-.31.16-.43.54-.26.85l1.84 3.18C4.26 10.93 2 13.8 2 17.24h20c0-3.45-2.26-6.32-5.24-7.76zM7 15.5c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm10 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z"/>
+                    </svg>
+                    {% endif %}
+                </div>
+                <span class="text-xs">{{ browser.label }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="absolute bottom-6 text-neutral-600 text-sm">
+        Self-hosted cross-browser testing
+    </div>
+</div>
+{% endblock %}
