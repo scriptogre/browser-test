@@ -12,6 +12,7 @@ dependencies = [
     "asyncpg>=0.30.0",
     "pydantic-settings>=2.0.0",
     "python-multipart>=0.0.9",
+    "nats-py>=2.9.0",
 ]
 
 [build-system]

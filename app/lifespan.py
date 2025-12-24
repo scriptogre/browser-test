@@ -1,17 +1,28 @@
-"""Application lifespan management with PostgreSQL LISTEN/NOTIFY."""
+"""Application lifespan management with PostgreSQL LISTEN/NOTIFY and NATS."""
 
 import asyncio
 from contextlib import asynccontextmanager
+from typing import Annotated
 
 import asyncpg
-from fastapi import FastAPI
+import nats
+from fastapi import Depends, FastAPI
 from tortoise import Tortoise
 
 from app.config import settings
 
 
-# Global state for SSE subscribers
-test_subscribers: dict[int, list[asyncio.Queue]] = {}
+# Global NATS connection
+nc: nats.NATS | None = None
+
+
+async def get_nats() -> nats.NATS:
+    """Dependency to get NATS connection."""
+    if nc is None:
+        raise RuntimeError("NATS connection not initialized")
+    if not nc.is_connected:
+        raise RuntimeError("NATS connection is not active")
+    return nc
 
 # PostgreSQL listener connection
 pg_listener_conn: asyncpg.Connection | None = None
@@ -19,17 +30,15 @@ pg_listener_task: asyncio.Task | None = None
 
 
 async def handle_test_update(connection, pid, channel, payload):
-    """Handle NOTIFY - push to SSE subscribers."""
-    try:
-        test_id = int(payload)
-        if test_id in test_subscribers:
-            for queue in test_subscribers[test_id]:
-                try:
-                    await queue.put(True)
-                except Exception:
-                    pass
-    except (ValueError, TypeError):
-        pass
+    """Handle NOTIFY - publish to NATS."""
+    global nc
+    print(f"[DEBUG] Received NOTIFY: test_id={payload}")
+    if nc:
+        try:
+            await nc.publish("test.updates", payload.encode())
+            print(f"[DEBUG] Published to NATS: test_id={payload}")
+        except Exception as e:
+            print(f"[ERROR] Failed to publish to NATS: {e}")
 
 
 async def pg_listener():
@@ -59,7 +68,7 @@ async def notify_test_update(test_id: int):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Lifespan context manager for startup and shutdown."""
-    global pg_listener_task
+    global pg_listener_task, nc
 
     # Startup
     await Tortoise.init(config=settings.TORTOISE_ORM)
@@ -71,6 +80,10 @@ async def lifespan(app: FastAPI):
 
     # Ensure video directory exists
     settings.VIDEO_DIR.mkdir(parents=True, exist_ok=True)
+
+    # Connect to NATS
+    nc = await nats.connect(settings.NATS_URL)
+    print(f"[DEBUG] Connected to NATS at {settings.NATS_URL}")
 
     # Start PostgreSQL listener
     pg_listener_task = asyncio.create_task(pg_listener())
@@ -84,5 +97,8 @@ async def lifespan(app: FastAPI):
             await pg_listener_task
         except asyncio.CancelledError:
             pass
+
+    if nc:
+        await nc.close()
 
     await Tortoise.close_connections()

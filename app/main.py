@@ -2,13 +2,16 @@
 
 import asyncio
 
-from fastapi import FastAPI, Request, Form, BackgroundTasks
+from typing import Annotated
+
+from fastapi import Depends, FastAPI, Request, Form, BackgroundTasks
 from fastapi.responses import RedirectResponse, StreamingResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from jinja2_fragments.fastapi import Jinja2Blocks
+from nats import NATS
 
 from app.config import settings
-from app.lifespan import lifespan, test_subscribers, notify_test_update
+from app.lifespan import lifespan, get_nats, notify_test_update
 from app.models import TestRun, BrowserResult
 from app.services.browser import run_browser_tests
 
@@ -78,62 +81,62 @@ async def test_results(request: Request, test_id: int):
     )
 
 
-@app.get("/test/{test_id}/stream")
-async def test_updates_sse(request: Request, test_id: int):
-    """SSE endpoint for real-time test updates."""
-    test = await TestRun.get_or_none(id=test_id)
-    if not test:
-        return StreamingResponse(
-            iter([]),
-            media_type="text/event-stream",
-        )
-
+@app.get("/stream")
+async def global_updates_sse(
+    request: Request,
+    nc: Annotated[NATS, Depends(get_nats)]
+):
+    """Global SSE endpoint for all test updates."""
     async def event_stream():
-        queue: asyncio.Queue = asyncio.Queue()
+        print(f"[DEBUG] SSE client connecting, nc={nc}")
 
-        # Register subscriber
-        if test_id not in test_subscribers:
-            test_subscribers[test_id] = []
-        test_subscribers[test_id].append(queue)
+        # Subscribe to NATS
+        sub = await nc.subscribe("test.updates")
+        print("[DEBUG] SSE client subscribed to NATS")
+
+        # Send initial connection confirmation
+        yield ": connected\n\n"
 
         try:
-            while True:
-                await queue.get()
+            async for msg in sub.messages:
+                try:
+                    test_id = int(msg.data.decode())
+                    print(f"[DEBUG] SSE received NATS message: test_id={test_id}")
 
-                # Fetch updated data
-                test = await TestRun.get(id=test_id)
-                results = await BrowserResult.filter(test_run_id=test_id).order_by("order")
+                    # Fetch updated data
+                    test = await TestRun.get_or_none(id=test_id)
+                    if not test:
+                        print(f"[DEBUG] Test {test_id} not found, skipping")
+                        continue
 
-                # Render content block
-                response = templates.TemplateResponse(
-                    request,
-                    "results.html",
-                    {"test": test, "results": results, "browsers": BROWSERS},
-                    block_name="content",
-                )
+                    results = await BrowserResult.filter(test_run_id=test_id).order_by("order")
 
-                # Format as SSE
-                html = response.body.decode("utf-8")
-                lines = html.split("\n")
-                sse_data = "\n".join(f"data: {line}" for line in lines)
+                    # Render only the content block
+                    response = templates.TemplateResponse(
+                        request,
+                        "results.html",
+                        {"test": test, "results": results, "browsers": BROWSERS},
+                        block_name="content"
+                    )
+                    html = response.body.decode("utf-8")
 
-                yield f"event: test-update\n{sse_data}\n\n"
+                    # Send as SSE message
+                    for line in html.split("\n"):
+                        yield f"data: {line}\n"
+                    yield "\n"
 
-                # Stop streaming if test is complete
-                if test.status in ("completed", "failed"):
-                    break
+                    print(f"[DEBUG] Sent SSE update for test {test_id}")
+
+                except Exception as e:
+                    print(f"[ERROR] SSE stream error: {e}")
+                    import traceback
+                    traceback.print_exc()
+                    continue
 
         except asyncio.CancelledError:
             pass
         finally:
-            # Unregister subscriber
-            if test_id in test_subscribers:
-                try:
-                    test_subscribers[test_id].remove(queue)
-                    if not test_subscribers[test_id]:
-                        del test_subscribers[test_id]
-                except ValueError:
-                    pass
+            await sub.unsubscribe()
 
     return StreamingResponse(
         event_stream(),

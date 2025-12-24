@@ -3,6 +3,7 @@
 import asyncio
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 from playwright.async_api import async_playwright, Page, Browser, BrowserContext
 
@@ -44,6 +45,63 @@ BROWSER_CONFIGS = {
 AVOID_WORDS = {"logout", "log out", "sign out", "delete", "remove", "cancel", "close"}
 
 
+def get_domain(url: str) -> str:
+    """Extract domain from URL."""
+    try:
+        parsed = urlparse(url)
+        return parsed.netloc.lower()
+    except:
+        return ""
+
+
+def is_same_domain(base_url: str, target_url: str) -> bool:
+    """Check if target URL is on the same domain as base URL."""
+    if not target_url:
+        return True  # Relative links are same domain
+
+    # Skip non-http protocols
+    if target_url.startswith(("mailto:", "tel:", "javascript:", "#")):
+        return False
+
+    base_domain = get_domain(base_url)
+    target_domain = get_domain(target_url)
+
+    # If target has no domain, it's a relative link (same domain)
+    if not target_domain:
+        return True
+
+    return base_domain == target_domain
+
+
+async def highlight_element(page: Page, selector: str):
+    """Add visual highlight to element before clicking."""
+    await page.evaluate(f"""
+        (selector) => {{
+            const element = document.querySelector(selector);
+            if (element) {{
+                element.style.outline = '3px solid #ff4444';
+                element.style.outlineOffset = '2px';
+                element.style.backgroundColor = 'rgba(255, 68, 68, 0.1)';
+                element.scrollIntoView({{ behavior: 'smooth', block: 'center' }});
+            }}
+        }}
+    """, selector)
+
+
+async def remove_highlight(page: Page, selector: str):
+    """Remove visual highlight from element."""
+    await page.evaluate(f"""
+        (selector) => {{
+            const element = document.querySelector(selector);
+            if (element) {{
+                element.style.outline = '';
+                element.style.outlineOffset = '';
+                element.style.backgroundColor = '';
+            }}
+        }}
+    """, selector)
+
+
 async def get_interactive_elements(page: Page) -> list[dict]:
     """Get all interactive elements with their properties."""
     elements = await page.evaluate("""
@@ -78,7 +136,7 @@ async def get_interactive_elements(page: Page) -> list[dict]:
     return elements
 
 
-def score_element(element: dict) -> int:
+def score_element(element: dict, base_url: str) -> int:
     """Score an element for priority (higher = more likely to click)."""
     text = (element.get("text") or "").lower()
     tag = element.get("tag", "")
@@ -92,9 +150,13 @@ def score_element(element: dict) -> int:
     if any(word in full_text for word in AVOID_WORDS):
         return -100
 
-    # Skip external links
-    if href.startswith(("mailto:", "tel:", "javascript:")):
+    # Skip external links and non-http protocols
+    if href.startswith(("mailto:", "tel:", "javascript:", "#")):
         return -50
+
+    # Skip links to external domains
+    if href and not is_same_domain(base_url, href):
+        return -100
 
     # Positive scores
     score = 1
@@ -160,8 +222,8 @@ async def run_single_browser(test_run_id: int, browser_name: str, url: str):
 
             # Navigate to URL
             try:
-                await page.goto(url, wait_until="domcontentloaded", timeout=30000)
-                await page.wait_for_timeout(1000)  # Let page settle
+                await page.goto(url, wait_until="networkidle", timeout=30000)
+                await page.wait_for_timeout(2000)  # Let page settle (increased for better recording)
             except Exception as e:
                 result.error = f"Failed to load page: {str(e)}"
                 result.status = "failed"
@@ -174,6 +236,7 @@ async def run_single_browser(test_run_id: int, browser_name: str, url: str):
             # Track visited URLs to avoid loops
             visited_urls = {page.url}
             clicked_elements = set()
+            base_url = page.url  # Store initial URL for domain checking
 
             # Perform clicks
             for i in range(settings.MAX_CLICKS):
@@ -182,7 +245,7 @@ async def run_single_browser(test_run_id: int, browser_name: str, url: str):
                     elements = await get_interactive_elements(page)
 
                     # Score and sort elements
-                    scored = [(e, score_element(e)) for e in elements]
+                    scored = [(e, score_element(e, base_url)) for e in elements]
                     scored = [(e, s) for e, s in scored if s > 0]
                     scored.sort(key=lambda x: x[1], reverse=True)
 
@@ -203,13 +266,27 @@ async def run_single_browser(test_run_id: int, browser_name: str, url: str):
 
                             locator = page.locator(selector).first
                             if await locator.count() > 0:
+                                # Highlight element before clicking
+                                try:
+                                    await highlight_element(page, selector)
+                                    await page.wait_for_timeout(800)  # Show highlight for 800ms
+                                except:
+                                    pass
+
+                                # Click the element
                                 await locator.click(timeout=settings.CLICK_TIMEOUT)
                                 clicked_elements.add(element_key)
                                 clicks += 1
                                 clicked = True
 
-                                # Wait for navigation or content change
-                                await page.wait_for_timeout(500)
+                                # Wait for page to stabilize after click
+                                try:
+                                    await page.wait_for_load_state("networkidle", timeout=3000)
+                                except:
+                                    pass  # Continue even if network doesn't idle
+
+                                # Wait for navigation or content change (increased for better recording)
+                                await page.wait_for_timeout(2000)
 
                                 # Check if we navigated
                                 current_url = page.url

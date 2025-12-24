@@ -2,17 +2,14 @@
 
 {% block title %}Test Results - Browser Tester{% endblock %}
 
-{% block body %}
-<div id="test-container"
-     class="min-h-screen px-6 py-12"
+{% block content %}
+<div class="min-h-screen px-6 py-12"
      {% if test.status in ['pending', 'running'] %}
      hx-ext="sse,morph"
-     sse-connect="/test/{{ test.id }}/stream"
-     sse-swap="test-update"
-     hx-swap="morph:outerHTML"
+     sse-connect="/stream"
+     sse-swap="message"
+     hx-swap="morph"
      {% endif %}>
-
-{% block content %}
 <div class="max-w-4xl mx-auto">
     <!-- Header -->
     <div class="mb-12">
@@ -175,6 +172,5 @@
     </div>
     {% endif %}
 </div>
-{% endblock %}
 </div>
 {% endblock %}

@@ -7,6 +7,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     SECRET_KEY: str = "change-me"
     DATABASE_URL: str = "postgres://browser_tester:change-me@postgres:5432/browser_tester"
+    NATS_URL: str = "nats://nats:4222"
 
     # Browser testing
     MAX_CLICKS: int = 10
