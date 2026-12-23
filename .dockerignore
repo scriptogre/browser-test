@@ -1,0 +1,9 @@
+# Only send application files to the builder.
+*
+!pyproject.toml
+!uv.lock
+!app/
+app/media/
+**/.env*
+**/*.key
+**/*.pem
