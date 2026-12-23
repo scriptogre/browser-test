@@ -37,7 +37,7 @@ RUN addgroup --system non-root \
   && chown -R non-root:non-root /home/non-root /app
 
 COPY --from=builder --chown=non-root:non-root /app/.venv /app/.venv
-COPY --chown=non-root:non-root app ./app
+COPY --chown=non-root:non-root . .
 
 USER non-root
 

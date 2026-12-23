@@ -15,19 +15,31 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/scriptogre/browser-test
     steps:
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          platforms: linux/amd64
+          build-args: ENVIRONMENT=production
+          load: true
+          tags: ${{ env.IMAGE }}:${{ github.sha }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+
+      - name: Smoke test
+        run: >-
+          docker run --rm --network none --entrypoint python
+          "$IMAGE:$GITHUB_SHA"
+          -c "from app.main import app; from fastapi.testclient import TestClient; assert TestClient(app).get('/').status_code == 200"
+
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          platforms: linux/amd64
-          build-args: ENVIRONMENT=production
-          push: true
-          tags: |
-            ghcr.io/scriptogre/browser-test:production
-            ghcr.io/scriptogre/browser-test:${{ github.sha }}
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+      - name: Publish tested image
+        run: |
+          docker push "$IMAGE:$GITHUB_SHA"
+          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:production"
+          docker push "$IMAGE:production"
